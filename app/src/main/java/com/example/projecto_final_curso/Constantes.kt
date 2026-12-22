@@ -1,16 +1,17 @@
 package com.example.projecto_final_curso
 
-
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateFormat
+import android.util.Log
 import android.widget.Toast
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.ValueEventListener
+import com.google.firebase.database.MutableData
+import com.google.firebase.database.Transaction
 import java.util.Arrays
 import java.util.Calendar
 import java.util.Locale
@@ -20,13 +21,11 @@ object Constantes {
     const val MENSAJE_TIPO_TEXTO = "TEXTO"
     const val MENSAJE_TIPO_IMAGEN = "IMAGEN"
 
-
     const val anuncio_disponible = "Disponible"
     const val anuncio_vendido = "Vendido"
 
     const val NOTIFICACION_DE_NUEVO_MENSAJE = "NOTIFICACION_DE_NUEVO_MENSAJE"
-    const val FCM_SERVER_KEY =
-        "BJnBW9XMez3AsLbOyZw7i9XqEQ4Lfjq4YnH_ksYEKY9_LkylC_iOUQZurbOvqGDBMvpGI-Z6HeVMoIPpxLaLqOk"
+    const val FCM_SERVER_KEY = "TU_FCM_SERVER_KEY"
 
     val categorias = arrayOf(
         "Todos",
@@ -64,144 +63,131 @@ object Constantes {
         "Renovado"
     )
 
-    fun obtenerTiempoDis() : Long{
+    fun obtenerTiempoDis(): Long {
         return System.currentTimeMillis()
     }
 
-    fun obtenerFecha(tiempo : Long) : String{
+    fun obtenerFecha(tiempo: Long): String {
         val calendario = Calendar.getInstance(Locale.ENGLISH)
         calendario.timeInMillis = tiempo
 
         return DateFormat.format("dd/MM/yyyy", calendario).toString()
     }
 
-    fun obtenerFechaHora(tiempo: Long) : String{
+    fun obtenerFechaHora(tiempo: Long): String {
         val calendario = Calendar.getInstance(Locale.ENGLISH)
         calendario.timeInMillis = tiempo
         return DateFormat.format("dd/MM/yyyy hh:mm:a", calendario).toString()
     }
 
-    fun agregarAnuncioFav (context : Context, idAnuncio : String){
+    fun agregarAnuncioFav(context: Context, idAnuncio: String) {
         val firebaseAuth = FirebaseAuth.getInstance()
-        val tiempo = Constantes.obtenerTiempoDis()
+        val uid = firebaseAuth.uid ?: return
+        val tiempo = obtenerTiempoDis()
 
         val hashMap = HashMap<String, Any>()
         hashMap["idAnuncio"] = idAnuncio
         hashMap["tiempo"] = tiempo
 
         val ref = FirebaseDatabase.getInstance().getReference("Usuarios")
-        ref.child(firebaseAuth.uid!!).child("Favoritos").child(idAnuncio)
+        ref.child(uid).child("Favoritos").child(idAnuncio)
             .setValue(hashMap)
             .addOnSuccessListener {
-                Toast.makeText(context,
+                Toast.makeText(
+                    context,
                     "Anuncio agregado a Favoritos",
-                    Toast.LENGTH_SHORT).show()
+                    Toast.LENGTH_SHORT
+                ).show()
             }
-            .addOnFailureListener {e->
-                Toast.makeText(context,
+            .addOnFailureListener { e ->
+                Toast.makeText(
+                    context,
                     "${e.message}",
-                    Toast.LENGTH_SHORT).show()
+                    Toast.LENGTH_SHORT
+                ).show()
             }
     }
 
-    fun eliminarAnuncioFav (context: Context, idAnuncio: String){
+    fun eliminarAnuncioFav(context: Context, idAnuncio: String) {
         val firebaseAuth = FirebaseAuth.getInstance()
+        val uid = firebaseAuth.uid ?: return
 
         val ref = FirebaseDatabase.getInstance().getReference("Usuarios")
-        ref.child(firebaseAuth.uid!!).child("Favoritos").child(idAnuncio)
+        ref.child(uid).child("Favoritos").child(idAnuncio)
             .removeValue()
             .addOnSuccessListener {
-                Toast.makeText(context,
+                Toast.makeText(
+                    context,
                     "Anuncio eliminado de Favoritos",
-                    Toast.LENGTH_SHORT).show()
+                    Toast.LENGTH_SHORT
+                ).show()
             }
-            .addOnFailureListener {e->
-                Toast.makeText(context,
+            .addOnFailureListener { e ->
+                Toast.makeText(
+                    context,
                     "${e.message}",
-                    Toast.LENGTH_SHORT).show()
+                    Toast.LENGTH_SHORT
+                ).show()
             }
     }
 
-    fun mapaIntent (context: Context, latitud : Double, longitud : Double){
+    fun mapaIntent(context: Context, latitud: Double, longitud: Double) {
         val googleMapIntentUri = Uri.parse("http://maps.google.com/maps?daddr=$latitud,$longitud")
 
         val mapIntent = Intent(Intent.ACTION_VIEW, googleMapIntentUri)
         mapIntent.setPackage("com.google.android.apps.maps")
-        if (mapIntent.resolveActivity(context.packageManager)!=null){
-            //La app de google maps si está instalada
+        if (mapIntent.resolveActivity(context.packageManager) != null) {
             context.startActivity(mapIntent)
-        }else{
-            //Si la app de google maps no está instalada
-            Toast.makeText(context, "No tienes instalada la aplicación de Google Maps",
-                Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(
+                context,
+                "No tienes instalada la aplicación de Google Maps",
+                Toast.LENGTH_SHORT
+            ).show()
         }
-
     }
 
-    fun llamarIntent (context: Context, tef : String){
+    fun llamarIntent(context: Context, tef: String) {
         val intent = Intent(Intent.ACTION_CALL)
-        intent.setData(Uri.parse("tel:$tef"))
+        intent.data = Uri.parse("tel:$tef")
         context.startActivity(intent)
     }
 
-    fun smsIntent (context: Context, tel : String){
+    fun smsIntent(context: Context, tel: String) {
         val intent = Intent(Intent.ACTION_SENDTO)
-        intent.setData(Uri.parse("smsto:$tel"))
+        intent.data = Uri.parse("smsto:$tel")
         intent.putExtra("sms_body", "")
         context.startActivity(intent)
     }
 
-    fun rutaChat (receptorUid : String, emisorUid : String) : String{
+    fun rutaChat(receptorUid: String, emisorUid: String): String {
         val arrayUid = arrayOf(receptorUid, emisorUid)
         Arrays.sort(arrayUid)
-        //Nuestro uid [emisor]= 3dVRWIBr1mV7aNwEnzNQBIOEvu93
-        //Uid del vendedor [receptor] = EutkJ9tjRUQoxuCwPM83ceeCFsy2
-        //La ruta seria = 3dVRWIBr1mV7aNwEnzNQBIOEvu93_EutkJ9tjRUQoxuCwPM83ceeCFsy2
         return "${arrayUid[0]}_${arrayUid[1]}"
-
     }
 
-    fun incrementarVistas(idAnuncio : String){
-        val ref = FirebaseDatabase.getInstance().getReference("Anuncios")
-        ref.child(idAnuncio)
-            .addListenerForSingleValueEvent(object : ValueEventListener{
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    var vistasActuales = "${snapshot.child("contadorVistas").value}"
-                    if (vistasActuales == "" || vistasActuales == "null"){
-                        vistasActuales = "0"
-                    }
+    fun incrementarVistas(idAnuncio: String) {
+        val ref = FirebaseDatabase.getInstance()
+            .getReference("Anuncios")
+            .child(idAnuncio)
+            .child("contadorVistas")
 
-                    val nuevaVista = vistasActuales.toLong()+ 1
+        ref.runTransaction(object : Transaction.Handler {
+            override fun doTransaction(currentData: MutableData): Transaction.Result {
+                val vistasActuales = currentData.getValue(Long::class.java) ?: 0L
+                currentData.value = vistasActuales + 1L
+                return Transaction.success(currentData)
+            }
 
-                    val hashMap = HashMap<String, Any>()
-                    hashMap["contadorVistas"] = nuevaVista
-
-                    val dbRef = FirebaseDatabase.getInstance().getReference("Anuncios")
-                    dbRef.child(idAnuncio)
-                        .updateChildren(hashMap)
-
+            override fun onComplete(
+                error: DatabaseError?,
+                committed: Boolean,
+                currentData: DataSnapshot?
+            ) {
+                if (error != null) {
+                    Log.e("Constantes", "Error al incrementar vistas: ${error.message}")
                 }
-
-                override fun onCancelled(error: DatabaseError) {
-                    TODO("Not yet implemented")
-                }
-            })
+            }
+        })
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 }
